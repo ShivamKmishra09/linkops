@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { IoClose, IoCheckmark } from "react-icons/io5";
 
 const AddToCollectionModal = ({
@@ -9,6 +9,12 @@ const AddToCollectionModal = ({
   link,
 }) => {
   const [selectedCollections, setSelectedCollections] = useState(new Set());
+
+  useEffect(() => {
+    if (isOpen && link) {
+      setSelectedCollections(new Set(link.collections || []));
+    }
+  }, [isOpen, link]);
 
   const handleCollectionToggle = (collectionId) => {
     const newSelected = new Set(selectedCollections);

@@ -1,50 +1,101 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { FaSpinner } from "react-icons/fa";
+import axios from "axios";
 
 const Redirect_URL = () => {
-  useEffect(() => {
-    // This function will now be much simpler.
-    const handleRedirect = () => {
-      // 1. Get the short code (e.g., "abcde") from the browser's URL.
-      const currentUrl = window.location.href;
-      const webId = currentUrl.substring(
-        currentUrl.indexOf("linkly/") + "linkly/".length
-      );
+  const [state, setState] = useState("loading");
+  const [message, setMessage] = useState("");
 
-      // 2. If we have a webId, construct the full backend URL.
-      if (webId) {
-        // 3. Directly navigate the browser to the backend endpoint.
-        // The backend will now handle the 302 redirect automatically.
-        // The browser will follow it to the final long URL.
-        // No 'fetch' or API call is needed from the frontend anymore.
-        window.location.href = `${process.env.REACT_APP_BACKEND_URL}/linkly/${webId}`;
-      } else {
-        console.error("Could not extract a valid webId from the URL.");
-        // Optional: Redirect to a 'not found' page or the homepage.
-        // window.location.href = '/not-found';
+  const webId = useMemo(() => {
+    const currentUrl = window.location.href;
+    return currentUrl.substring(
+      currentUrl.indexOf("linkly/") + "linkly/".length
+    );
+  }, []);
+
+  useEffect(() => {
+    const resolveLink = async () => {
+      if (!webId) {
+        setState("error");
+        setMessage("Could not extract a valid short link.");
+        return;
+      }
+
+      try {
+        const token = localStorage.getItem("jwtToken");
+        const response = await axios.get(
+          `${process.env.REACT_APP_BACKEND_URL}/linkly/${webId}/resolve`,
+          token
+            ? { headers: { Authorization: `Bearer ${token}` } }
+            : undefined
+        );
+
+        if (response.data.success && response.data.longUrl) {
+          window.location.href = response.data.longUrl;
+          return;
+        }
+
+        if (response.data.requiresApproval) {
+          setState("needs-access");
+          setMessage(response.data.message);
+          return;
+        }
+
+        setState("error");
+        setMessage(response.data.message || "Unable to open this link.");
+      } catch (error) {
+        setState("error");
+        setMessage(error.response?.data?.message || "Unable to open this link.");
       }
     };
 
-    handleRedirect();
-  }, []); // The empty dependency array ensures this runs only once.
+    resolveLink();
+  }, [webId]);
 
-  // This loading spinner is perfect. It will show while the browser
-  // is being redirected by the backend.
+  const requestAccess = async () => {
+    const token = localStorage.getItem("jwtToken");
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+
+    try {
+      await axios.post(
+        `${process.env.REACT_APP_BACKEND_URL}/access/link/${webId}/request`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setState("requested");
+      setMessage("Access request sent. You can open this link after approval.");
+    } catch (error) {
+      setState("error");
+      setMessage(error.response?.data?.message || "Failed to request access.");
+    }
+  };
+
+  if (state === "loading") {
+    return (
+      <main className="shared-page">
+        <div className="shared-state">
+          <FaSpinner className="loading-spinner" /> Redirecting...
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <div
-      className="Loader_icon_1"
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "100vh",
-      }}
-    >
-      <FaSpinner className="loading-spinner" style={{ fontSize: "5em" }} />
-      <div className="loading-text">
-        <h1>Redirecting...</h1>
-      </div>
-    </div>
+    <main className="shared-page">
+      <section className="shared-header">
+        <span className="eyebrow">Private short link</span>
+        <h1>{state === "requested" ? "Request sent" : "Access required"}</h1>
+        <p>{message}</p>
+        {state === "needs-access" && (
+          <button className="primary-action inline-action" onClick={requestAccess}>
+            Request access
+          </button>
+        )}
+      </section>
+    </main>
   );
 };
 

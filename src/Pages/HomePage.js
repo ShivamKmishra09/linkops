@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Dashboard from "../components/DashBoard";
+import { FiArrowRight, FiBarChart2, FiShield, FiZap } from "react-icons/fi";
 
 const HomePage = () => {
   const [url, setUrl] = useState("");
@@ -60,54 +61,67 @@ const HomePage = () => {
   };
 
   return (
-    <div className="home-container">
-      <div className="home-item-box">
-        <h1>Shorten Your Loooong Links :)</h1>
-        <p style={{ marginTop: "25px" }}>
-          Linkly is an efficient and easy-to-use URL shortening service that
-          streamlines your online experience.
-        </p>
-        <div className="wrapper">
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="Your URL here"
-          />
-
-          <button
-            type="button"
-            className="abs-submit"
-            onClick={handleShortenLink}
-          >
-            Shorten Now!
-          </button>
+    <main className="public-page">
+      <section className="public-hero">
+        <div className="public-hero-copy">
+          <span className="eyebrow">Meesho LinkOps Hub</span>
+          <h1>Trusted work links for fast-moving teams.</h1>
+          <p>
+            Organize SOPs, launch dashboards, seller-support playbooks, and
+            incident links in one searchable workspace with AI summaries and
+            live usage signals.
+          </p>
+          <div className="public-actions">
+            <Link to="/signup" className="primary-action">
+              Start workspace <FiArrowRight />
+            </Link>
+            <Link to="/login" className="secondary-action">
+              Sign in
+            </Link>
+          </div>
         </div>
-        <p>
-          You can create{" "}
-          <span
-            style={{ color: "skyblue", fontSize: "1.1rem", fontWeight: "30" }}
-          >
-            {15 - getUsageCount()}
-          </span>{" "}
-          more links. <br />
-          <Link to="/signup" className="register-link">
-            Register Now
-          </Link>{" "}
-          {/* <br /> */}
-          to create more links and enjoy many more free services !!!
-        </p>
-      </div>
+
+        <div className="quick-link-panel">
+          <div className="panel-heading">
+            <span>Quick short link</span>
+            <strong>{15 - getUsageCount()} trials left</strong>
+          </div>
+          <div className="public-input-row">
+            <input
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="Paste a dashboard, SOP, or campaign URL"
+            />
+
+            <button type="button" onClick={handleShortenLink}>
+              Shorten
+            </button>
+          </div>
+          <p>
+            Try locally without an account, then register to save links,
+            collections, analytics, and AI checks.
+          </p>
+        </div>
+      </section>
+
+      <section className="value-strip" aria-label="Product highlights">
+        <div>
+          <FiShield />
+          <span>AI safety review before sharing</span>
+        </div>
+        <div>
+          <FiZap />
+          <span>Realtime status and click updates</span>
+        </div>
+        <div>
+          <FiBarChart2 />
+          <span>Collections for teams and workflows</span>
+        </div>
+      </section>
 
       <Dashboard urls={listUrls} />
-
-      <p className="home-bottom">
-        <Link to="/signup" className="register-link">
-          Register Now
-        </Link>{" "}
-        to create more links and enjoy many more free services !!!
-      </p>
-    </div>
+    </main>
   );
 };
 

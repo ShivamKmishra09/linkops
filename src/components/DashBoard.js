@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTable } from "react-table";
-import { IoCopy } from "react-icons/io5";
+import { IoCopy, IoSearch } from "react-icons/io5";
 import { useMediaQuery } from "react-responsive";
-import { IoIosArrowDropdown } from "react-icons/io";
 
 const Dashboard = () => {
   const isMobile = useMediaQuery({ query: "(max-width: 760px)" });
@@ -11,7 +10,7 @@ const Dashboard = () => {
 
   useEffect(() => {
     const interval = setInterval(() => {
-      const storedUrls = JSON.parse(localStorage.getItem('urls')) || [];
+      const storedUrls = JSON.parse(localStorage.getItem("urls")) || [];
       setUrls(storedUrls);
     }, 200);
 
@@ -20,12 +19,14 @@ const Dashboard = () => {
 
   const highlightText = (text, query) => {
     if (!query) return text;
-    const parts = text.split(new RegExp(`(${query})`, 'gi'));
+    const parts = text.split(new RegExp(`(${query})`, "gi"));
     return (
       <>
         {parts.map((part, index) =>
           part.toLowerCase() === query.toLowerCase() ? (
-            <span key={index} style={{ backgroundColor: 'yellow' }}>{part}</span>
+            <span key={index} className="highlight-match">
+              {part}
+            </span>
           ) : (
             part
           )
@@ -46,7 +47,7 @@ const Dashboard = () => {
         ),
       },
       {
-        Header: "Long Link",
+        Header: "Source URL",
         accessor: "longUrl",
         Cell: ({ cell: { value } }) => (
           <a href={value} target="_blank" rel="noopener noreferrer">
@@ -57,12 +58,7 @@ const Dashboard = () => {
       ...(!isMobile
         ? [
             {
-              Header: "QR Code",
-              accessor: "qrCode",
-              Cell: () => "-",
-            },
-            {
-              Header: "Clicks",
+              Header: "Usage",
               accessor: "clicks",
               Cell: () => "-",
             },
@@ -73,118 +69,89 @@ const Dashboard = () => {
   );
 
   const filteredData = useMemo(
-    () => urls.filter(url => 
-      url.shortUrl.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      url.longUrl.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
+    () =>
+      urls.filter(
+        (url) =>
+          url.shortUrl.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          url.longUrl.toLowerCase().includes(searchQuery.toLowerCase())
+      ),
     [urls, searchQuery]
   );
 
-  const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } = useTable({ columns: dashboardColumns, data: filteredData });
+  const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } =
+    useTable({ columns: dashboardColumns, data: filteredData });
 
   function copyToClipboard(text) {
     navigator.clipboard.writeText(text);
-    alert(text + " copied to clipboard");
   }
 
   return (
-    <div style={{ width: "80%", margin: "auto", alignItems: "center" }}>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "10px" }}>
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search..."
-          style={{ padding: "5px", borderRadius: "5px", border: "1px solid #ccc" }}
-        />
+    <section className="public-demo">
+      <div className="demo-header">
+        <div>
+          <span className="section-label">Local preview</span>
+          <h2>Your recent short links</h2>
+        </div>
+        <div className="demo-search">
+          <IoSearch />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search recent links"
+          />
+        </div>
       </div>
-      <table {...getTableProps()} className="table" style={{ width: "100%", alignItems: "center" }}>
-        <thead
-          style={{
-            backgroundColor: "#181E29",
-            height: "40px",
-            border: "1px solid #181E29",
-            borderRadius: "15px 15px 0 0",
-          }}
-        >
-          {headerGroups.map((headerGroup) => (
-            <tr {...headerGroup.getHeaderGroupProps()}>
-              {headerGroup.headers.map((column) => (
-                <th {...column.getHeaderProps()}>{column.render("Header")}</th>
+
+      {rows.length === 0 ? (
+        <div className="demo-empty">
+          <strong>No preview links yet</strong>
+          <span>Paste a URL above to see how shared links are tracked.</span>
+        </div>
+      ) : (
+        <div className="demo-table-wrap">
+          <table {...getTableProps()} className="public-link-table">
+            <thead>
+              {headerGroups.map((headerGroup) => (
+                <tr {...headerGroup.getHeaderGroupProps()}>
+                  {headerGroup.headers.map((column) => (
+                    <th {...column.getHeaderProps()}>{column.render("Header")}</th>
+                  ))}
+                </tr>
               ))}
-            </tr>
-          ))}
-        </thead>
-        <tbody {...getTableBodyProps()}>
-          {rows.map((row) => {
-            prepareRow(row);
-            return (
-              <tr {...row.getRowProps()} style={{ border: "1px solid #353C4A" }}>
-                {row.cells.map((cell) => {
-                  return (
-                    <td
-                      {...cell.getCellProps()}
-                      style={{
-                        margin: "auto",
-                        padding: "auto",
-                        textAlign: "center",
-                      }}
-                    >
-                      {cell.column.id === "shortUrl" && (
-                        <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-                          {cell.render("Cell")}
-                          <button
-                            onClick={() => copyToClipboard(cell.value)}
-                            style={{
-                              marginLeft: "10px",
-                              backgroundColor: "#181E29",
-                              border: "none",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <IoCopy />
-                          </button>
-                        </div>
-                      )}
-                      {cell.column.id === "longUrl" && (
-                        <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
-                          {cell.render("Cell")}
-                          <button
-                            onClick={() => copyToClipboard(cell.value)}
-                            style={{
-                              marginLeft: "10px",
-                              backgroundColor: "#181E29",
-                              border: "none",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <IoCopy />
-                          </button>
-                        </div>
-                      )}
-                      {cell.column.id !== "shortUrl" && cell.column.id !== "longUrl" && cell.render("Cell")}
-                      {isMobile && (
-                        <button
-                          style={{
-                            marginLeft: "120px",
-                            backgroundColor: "#0B101B",
-                            marginRight: "-180px",
-                            border: "none",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <IoIosArrowDropdown />
-                        </button>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody {...getTableBodyProps()}>
+              {rows.map((row) => {
+                prepareRow(row);
+                return (
+                  <tr {...row.getRowProps()}>
+                    {row.cells.map((cell) => (
+                      <td {...cell.getCellProps()}>
+                        {cell.column.id === "shortUrl" ||
+                        cell.column.id === "longUrl" ? (
+                          <div className="link-copy-cell">
+                            {cell.render("Cell")}
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(cell.value)}
+                              title="Copy link"
+                            >
+                              <IoCopy />
+                            </button>
+                          </div>
+                        ) : (
+                          cell.render("Cell")
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 };
 

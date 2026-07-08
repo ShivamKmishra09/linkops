@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { useTable, useSortBy, usePagination } from "react-table";
-import { IoQrCodeOutline, IoEye } from "react-icons/io5";
+import { IoInformationCircleOutline } from "react-icons/io5";
 import { IoMdCreate, IoMdTrash } from "react-icons/io";
 import {
   FaSpinner,
-  FaCheckCircle,
   FaExclamationTriangle,
   FaFolderPlus,
 } from "react-icons/fa";
@@ -12,7 +11,6 @@ import BulkCollectionModal from "./modals/BulkCollectionModal";
 
 const LinkTable = ({
   links,
-  user,
   onEditStart,
   onDelete,
   onAddToCollection,
@@ -64,7 +62,7 @@ const LinkTable = ({
         width: 50,
       },
       {
-        Header: "Short Link",
+        Header: "Share Link",
         accessor: "shortId",
         Cell: ({ row }) => (
           <a
@@ -78,7 +76,7 @@ const LinkTable = ({
         ),
       },
       {
-        Header: "Long Link",
+        Header: "Source",
         accessor: "longUrl",
         Cell: ({ value }) => (
           <div className="long-link-cell">
@@ -95,58 +93,36 @@ const LinkTable = ({
         ),
       },
       {
-        Header: "Clicks",
+        Header: "Usage",
         accessor: "viewerCount",
         Cell: ({ value }) => <span className="click-count">{value || 0}</span>,
       },
       {
-        Header: "QR Code",
-        id: "qrCode",
-        Cell: ({ row }) => {
-          const isPremium =
-            user &&
-            user.subscription === "Premium" &&
-            new Date(user.endDateOfSubscription) > new Date();
-
-          if (!isPremium) return <span className="premium-required">-</span>;
-
-          return (
-            <a
-              href={`${process.env.REACT_APP_FRONTEND_URL}/linkly/qr/${row.original.shortId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="qr-code-link"
-              title="View QR Code"
-            >
-              <IoQrCodeOutline />
-            </a>
-          );
-        },
-      },
-      {
-        Header: "AI Status",
-        accessor: "analysisStatus",
-        Cell: ({ value }) => (
-          <div className="ai-status-cell">
-            {value === "PENDING" && (
-              <FaSpinner
-                className="animate-spin"
-                title="Analysis in progress..."
-              />
-            )}
-            {value === "COMPLETED" && (
-              <FaCheckCircle
-                className="status-completed"
-                title="Analysis complete"
-              />
-            )}
-            {value === "FAILED" && (
-              <FaExclamationTriangle
-                className="status-failed"
-                title="Analysis failed"
-              />
-            )}
-          </div>
+        Header: "Details",
+        id: "details",
+        Cell: ({ row }) => (
+          <button
+            type="button"
+            className="details-cell-button"
+            onClick={() => onViewAnalysis(row.original)}
+          >
+            <span className="details-cell-icon">
+              {row.original.analysisStatus === "PENDING" ? (
+                <FaSpinner className="animate-spin" />
+              ) : row.original.analysisStatus === "FAILED" ? (
+                <FaExclamationTriangle />
+              ) : (
+                <IoInformationCircleOutline />
+              )}
+            </span>
+            <span>
+              {row.original.analysisStatus === "PENDING"
+                ? "Processing"
+                : row.original.analysisStatus === "FAILED"
+                  ? "Needs review"
+                  : "View details"}
+            </span>
+          </button>
         ),
       },
       {
@@ -160,13 +136,6 @@ const LinkTable = ({
               className="action-btn add-to-collection-btn"
             >
               <FaFolderPlus />
-            </button>
-            <button
-              title="View AI Analysis"
-              onClick={() => onViewAnalysis(row.original)}
-              className="action-btn view-analysis-btn"
-            >
-              <IoEye />
             </button>
             <button
               title="Edit"
@@ -187,7 +156,6 @@ const LinkTable = ({
       },
     ],
     [
-      user,
       onEditStart,
       onDelete,
       onAddToCollection,
@@ -227,7 +195,7 @@ const LinkTable = ({
       case "delete":
         if (
           window.confirm(
-            `Are you sure you want to delete ${selectedLinkIds.length} selected links?`
+            `Are you sure you want to delete ${selectedLinkIds.length} selected work links?`
           )
         ) {
           selectedLinkIds.forEach((linkId) => {
@@ -298,7 +266,7 @@ const LinkTable = ({
               onClick={() => setSelectedRows(new Set())}
               className="bulk-action-btn clear"
             >
-              Clear Selection
+              Clear
             </button>
           </div>
         </div>

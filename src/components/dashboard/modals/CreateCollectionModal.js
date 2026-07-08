@@ -1,8 +1,20 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { IoClose, IoCheckmark } from "react-icons/io5";
 
-const CreateCollectionModal = ({ isOpen, onClose, onSave, isSubmitting }) => {
+const CreateCollectionModal = ({
+  isOpen,
+  onClose,
+  onSave,
+  isSubmitting,
+  defaultName = "",
+}) => {
   const [collectionName, setCollectionName] = useState("");
+
+  useEffect(() => {
+    if (isOpen) {
+      setCollectionName(typeof defaultName === "string" ? defaultName : "");
+    }
+  }, [isOpen, defaultName]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -25,7 +37,7 @@ const CreateCollectionModal = ({ isOpen, onClose, onSave, isSubmitting }) => {
     <div className="modal-overlay">
       <div className="modal-content create-collection-modal">
         <div className="modal-header">
-          <h2>Create New Collection</h2>
+          <h2>Create Collection</h2>
           <button onClick={handleClose} className="close-button">
             <IoClose />
           </button>
@@ -41,7 +53,7 @@ const CreateCollectionModal = ({ isOpen, onClose, onSave, isSubmitting }) => {
               id="collectionName"
               value={collectionName}
               onChange={(e) => setCollectionName(e.target.value)}
-              placeholder="Enter collection name"
+              placeholder="Seller Support Playbooks"
               className="form-input"
               required
               maxLength="100"

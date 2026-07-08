@@ -1,6 +1,27 @@
 import React, { useState } from "react";
-import { IoAdd, IoCreate, IoTrash, IoStatsChart } from "react-icons/io5";
+import { IoAdd, IoCreate, IoShareSocialOutline, IoTrash } from "react-icons/io5";
 import { FaBrain, FaFolder } from "react-icons/fa";
+
+const suggestedCollections = [
+  "GitHub Repos & PRs",
+  "Confluence Docs",
+  "Google Docs & Sheets",
+  "Figma Designs",
+  "KRD / PRD Docs",
+];
+
+const activeSystemCollectionNames = new Set([
+  "GitHub Repos & PRs",
+  "Confluence Docs",
+  "Google Docs & Sheets",
+  "Figma Designs",
+  "KRD / PRD Docs",
+  "Dashboards & Reports",
+  "SOPs & Runbooks",
+  "Incidents & RCA",
+  "Onboarding Docs",
+  "Other Work Links",
+]);
 
 const CollectionsSidebar = ({
   collections,
@@ -9,6 +30,7 @@ const CollectionsSidebar = ({
   onCreateCollection,
   onEditCollection,
   onDeleteCollection,
+  onShareCollection,
   onClearEmptyCollections,
   totalLinks,
   collectionStats,
@@ -30,13 +52,12 @@ const CollectionsSidebar = ({
     collection.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
   // console.log("Filtered Collections:", filteredCollections);
-  const systemCollections = filteredCollections.filter((c) => c.isSystem);
-  const userCollections = filteredCollections.filter((c) => !c.isSystem);
-
-  const totalLinksInCollections = collections.reduce(
-    (sum, collection) => sum + (collection.links?.length || 0),
-    0
+  const systemCollections = filteredCollections.filter(
+    (c) =>
+      c.isSystem &&
+      (activeSystemCollectionNames.has(c.name) || (c.links?.length || 0) > 0)
   );
+  const userCollections = filteredCollections.filter((c) => !c.isSystem);
 
   const renderCollectionItem = (collection) => {
     // const isExpanded = expandedCollections.has(collection._id);
@@ -65,6 +86,16 @@ const CollectionsSidebar = ({
           </div>
           {!collection.isSystem && (
             <div className="collection-actions">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShareCollection(collection);
+                }}
+                className="action-btn share-btn"
+                title="Share Collection"
+              >
+                <IoShareSocialOutline />
+              </button>
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -127,7 +158,7 @@ const CollectionsSidebar = ({
       <div className="collection-search">
         <input
           type="text"
-          placeholder="Search collections..."
+          placeholder="Search teams or collections..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="search-input"
@@ -162,28 +193,33 @@ const CollectionsSidebar = ({
             <span className="collection-count">({totalLinks})</span>
           </div>
 
-          {/* Uncategorized Option */}
-          <div
-            className={`collection-item uncategorized ${
-              selectedCollection === "uncategorized" ? "selected" : ""
-            }`}
-            onClick={() => onCollectionSelect("uncategorized")}
-          >
-            <FaFolder />
-            <span>Uncategorized</span>
-            <span className="collection-count">
-              ({totalLinks - totalLinksInCollections})
-            </span>
-          </div>
-
           {/* User Collections */}
           {userCollections.map(renderCollectionItem)}
         </div>
       </div>
 
+      <div className="employee-use-case-panel">
+        <span className="panel-label">High-use Meesho collections</span>
+        {suggestedCollections.map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => onCreateCollection(name)}
+            className="suggested-collection-btn"
+            title={`Create ${name}`}
+          >
+            <IoAdd />
+            {name}
+          </button>
+        ))}
+      </div>
+
       {/* Collection Management */}
       <div className="collection-management">
-        <button onClick={onCreateCollection} className="create-collection-btn">
+        <button
+          onClick={() => onCreateCollection()}
+          className="create-collection-btn"
+        >
           <IoAdd />
           Create Collection
         </button>

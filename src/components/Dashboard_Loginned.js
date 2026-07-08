@@ -18,6 +18,8 @@ import CreateCollectionModal from "./dashboard/modals/CreateCollectionModal";
 import AddToCollectionModal from "./dashboard/modals/AddToCollectionModal";
 import EditCollectionModal from "./dashboard/modals/EditCollectionModal";
 import DeleteCollectionModal from "./dashboard/modals/DeleteCollectionModal";
+import AccessRequestsPanel from "./dashboard/AccessRequestsPanel";
+import ConnectorSettingsPanel from "./dashboard/ConnectorSettingsPanel";
 
 const Dashboard_Loginned = ({ refresh }) => {
   // State management
@@ -38,6 +40,7 @@ const Dashboard_Loginned = ({ refresh }) => {
   const [currentEditing, setCurrentEditing] = useState(null);
   const [isCreateCollectionModalOpen, setIsCreateCollectionModalOpen] =
     useState(false);
+  const [suggestedCollectionName, setSuggestedCollectionName] = useState("");
   const [isAddLinkModalOpen, setIsAddLinkModalOpen] = useState(false);
   const [currentLinkToAdd, setCurrentLinkToAdd] = useState(null);
   const [isEditCollectionModalOpen, setIsEditCollectionModalOpen] =
@@ -49,6 +52,70 @@ const Dashboard_Loginned = ({ refresh }) => {
   const [currentDeletingCollection, setCurrentDeletingCollection] =
     useState(null);
   const [isCreateLinkModalOpen, setIsCreateLinkModalOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [accessRequests, setAccessRequests] = useState([]);
+  const [connectors, setConnectors] = useState([]);
+  const [assets, setAssets] = useState([]);
+
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    window.clearTimeout(showToast.timeoutId);
+    showToast.timeoutId = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const fetchAccessRequests = useCallback(async (userId) => {
+    if (!userId) return;
+
+    try {
+      const token = localStorage.getItem("jwtToken");
+      const response = await axios.get(
+        `${process.env.REACT_APP_BACKEND_URL}/loggedin/${userId}/access-requests?status=PENDING`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (response.data.success) {
+        setAccessRequests(response.data.incoming || []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch access requests:", error);
+    }
+  }, []);
+
+  const fetchConnectors = useCallback(async (userId) => {
+    if (!userId) return;
+
+    try {
+      const token = localStorage.getItem("jwtToken");
+      const response = await axios.get(
+        `${process.env.REACT_APP_BACKEND_URL}/loggedin/${userId}/connectors`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (response.data.success) {
+        setConnectors(response.data.connectors || []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch connectors:", error);
+    }
+  }, []);
+
+  const fetchAssets = useCallback(async (userId) => {
+    if (!userId) return;
+
+    try {
+      const token = localStorage.getItem("jwtToken");
+      const response = await axios.get(
+        `${process.env.REACT_APP_BACKEND_URL}/loggedin/${userId}/assets`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (response.data.success) {
+        setAssets(response.data.assets || []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch knowledge assets:", error);
+    }
+  }, []);
 
   // Retry mechanism for rate limit errors
   const retryWithBackoff = async (operation, maxRetries = 3) => {
@@ -112,6 +179,9 @@ const Dashboard_Loginned = ({ refresh }) => {
         setUser(userData);
         setLinks(linksData);
         setCollections(collectionsData);
+        fetchAccessRequests(targetUserId);
+        fetchConnectors(targetUserId);
+        fetchAssets(targetUserId);
         // console.log("Dashboard data loaded successfully");
         // console.log("Data structure:", {
         //   user: userData,
@@ -138,7 +208,7 @@ const Dashboard_Loginned = ({ refresh }) => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchAccessRequests, fetchAssets, fetchConnectors]);
 
   // Initial data fetch
   useEffect(() => {
@@ -164,6 +234,154 @@ const Dashboard_Loginned = ({ refresh }) => {
       fetchDashboardData();
     }
   }, [user, fetchDashboardData]);
+
+  useEffect(() => {
+    if (!user?._id) return undefined;
+
+    const token = localStorage.getItem("jwtToken");
+    if (!token) return undefined;
+
+    const eventsUrl = `${
+      process.env.REACT_APP_BACKEND_URL
+    }/loggedin/${user._id}/events?authorization=${encodeURIComponent(
+      `Bearer ${token}`
+    )}`;
+
+    const events = new EventSource(eventsUrl, { withCredentials: true });
+    let refreshTimer;
+    let realtimeUnavailable = false;
+
+    const scheduleDashboardRefresh = () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => fetchDashboardData(user._id), 500);
+    };
+
+    events.addEventListener("linkly-update", (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+
+        if (payload.link?._id) {
+          setLinks((prevLinks) => {
+            const existingIndex = prevLinks.findIndex(
+              (link) => link._id === payload.link._id
+            );
+
+            if (existingIndex === -1) {
+              return [payload.link, ...prevLinks];
+            }
+
+            return prevLinks.map((link) =>
+              link._id === payload.link._id ? { ...link, ...payload.link } : link
+            );
+          });
+        }
+
+        if (payload.asset?._id) {
+          setAssets((prevAssets) => {
+            const existingIndex = prevAssets.findIndex(
+              (asset) => asset._id === payload.asset._id
+            );
+
+            if (existingIndex === -1) {
+              return [payload.asset, ...prevAssets];
+            }
+
+            return prevAssets.map((asset) =>
+              asset._id === payload.asset._id
+                ? { ...asset, ...payload.asset }
+                : asset
+            );
+          });
+        }
+
+        if (payload.refreshDashboard) {
+          scheduleDashboardRefresh();
+        }
+
+        if (payload.refreshAccessRequests && user?._id) {
+          fetchAccessRequests(user._id);
+        }
+      } catch (error) {
+        console.error("Failed to process realtime update:", error);
+      }
+    });
+
+    events.addEventListener("realtime-unavailable", () => {
+      realtimeUnavailable = true;
+      events.close();
+    });
+
+    events.onerror = (error) => {
+      if (realtimeUnavailable) return;
+      console.error("Realtime updates connection error:", error);
+    };
+
+    return () => {
+      clearTimeout(refreshTimer);
+      events.close();
+    };
+  }, [user?._id, fetchDashboardData, fetchAccessRequests]);
+
+  const assetsByLinkId = useMemo(() => {
+    const map = new Map();
+    assets.forEach((asset) => {
+      const linkId =
+        typeof asset.link === "object"
+          ? asset.link?._id || asset.link?.id
+          : asset.link;
+      if (linkId) map.set(String(linkId), asset);
+    });
+    return map;
+  }, [assets]);
+
+  const relatedAssetsForCurrentLink = useMemo(() => {
+    if (!currentLinkDetails?._id) return [];
+    const currentAsset = assetsByLinkId.get(String(currentLinkDetails._id));
+    if (!currentAsset) return [];
+
+    return assets
+      .filter((asset) => asset._id !== currentAsset._id)
+      .filter((asset) => {
+        const sharedTags = (asset.tags || []).some((tag) =>
+          (currentAsset.tags || []).includes(tag)
+        );
+        return (
+          asset.assetType === currentAsset.assetType ||
+          asset.sourceApp === currentAsset.sourceApp ||
+          asset.suggestedCollection === currentAsset.suggestedCollection ||
+          sharedTags
+        );
+      })
+      .slice(0, 4);
+  }, [assets, assetsByLinkId, currentLinkDetails?._id]);
+
+  const handleAccessDecision = useCallback(
+    async (requestId, status) => {
+      try {
+        const token = localStorage.getItem("jwtToken");
+        const response = await axios.patch(
+          `${process.env.REACT_APP_BACKEND_URL}/loggedin/${user._id}/access-requests/${requestId}`,
+          { status },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+
+        if (response.data.success) {
+          setAccessRequests((prev) =>
+            prev.filter((request) => request._id !== requestId)
+          );
+          showToast(
+            status === "APPROVED"
+              ? "Access request approved"
+              : "Access request rejected"
+          );
+        }
+      } catch (error) {
+        console.error("Failed to update access request:", error);
+        showToast("Failed to update access request", "error");
+      }
+    },
+    [user?._id, showToast]
+  );
 
   // Memoized functions to prevent unnecessary re-renders
   const handleEditStart = useCallback((linkToEdit) => {
@@ -263,12 +481,53 @@ const Dashboard_Loginned = ({ refresh }) => {
         });
 
         if (response.data.message === "Link added successfully") {
-          // Wait for 30 seconds before refreshing
-          await new Promise((resolve) => setTimeout(resolve, 30000));
-          
-          // Refresh dashboard data to get the new link
+          if (response.data.link) {
+            setLinks((prevLinks) => [response.data.link, ...prevLinks]);
+            setCollections((prevCollections) =>
+              prevCollections.map((collection) =>
+                linkData.collectionIds?.includes(collection._id)
+                  ? {
+                      ...collection,
+                      links: [...(collection.links || []), response.data.link._id],
+                    }
+                  : collection
+              )
+            );
+          }
           await fetchDashboardData(user._id);
           setIsCreateLinkModalOpen(false);
+          showToast(
+            linkData.collectionIds?.length
+              ? "Link added and assigned to collection"
+              : "Link added"
+          );
+        } else if (response.data.message === "Link already exists") {
+          if (response.data.link) {
+            setLinks((prevLinks) =>
+              prevLinks.map((link) =>
+                link._id === response.data.link._id ? response.data.link : link
+              )
+            );
+          }
+          await fetchDashboardData(user._id);
+          setIsCreateLinkModalOpen(false);
+          showToast(
+            linkData.collectionIds?.length
+              ? "Link already exists. Collection assignment updated."
+              : "Link already exists in your workspace.",
+            "error"
+          );
+        } else if (response.data.message === "Link refreshed successfully") {
+          if (response.data.link) {
+            setLinks((prevLinks) =>
+              prevLinks.map((link) =>
+                link._id === response.data.link._id ? response.data.link : link
+              )
+            );
+          }
+          await fetchDashboardData(user._id);
+          setIsCreateLinkModalOpen(false);
+          showToast("Existing link refreshed and queued for AI analysis.");
         }
       } catch (err) {
         console.error("Create link error:", err);
@@ -283,7 +542,7 @@ const Dashboard_Loginned = ({ refresh }) => {
         setIsSubmitting(false);
       }
     },
-    [user?._id, fetchDashboardData]
+    [user?._id, fetchDashboardData, showToast]
   );
 
   const handleCreateCollection = useCallback(
@@ -429,6 +688,71 @@ const Dashboard_Loginned = ({ refresh }) => {
     }
   }, [user?._id, currentDeletingCollection, selectedCollection, isSubmitting]);
 
+  const handleShareCollection = useCallback(
+    async (collection) => {
+      if (!collection?._id) return;
+
+      try {
+        const token = localStorage.getItem("jwtToken");
+        let nextPublicState = true;
+
+        if (collection.isPublic) {
+          const shouldCopy = window.confirm(
+            "This collection is already public. Press OK to copy the share link, or Cancel to make it private."
+          );
+
+          if (shouldCopy) {
+            const shareUrl = `${process.env.REACT_APP_FRONTEND_URL}/shared/collections/${collection._id}`;
+            if (navigator.clipboard) {
+              await navigator.clipboard.writeText(shareUrl);
+            }
+            showToast("Share link copied");
+            return;
+          }
+
+          nextPublicState = false;
+        }
+
+        const response = await retryWithBackoff(async () => {
+          return await axios.patch(
+            `${process.env.REACT_APP_BACKEND_URL}/loggedin/${user._id}/collections/${collection._id}/share`,
+            { isPublic: nextPublicState },
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+        });
+
+        if (response.data.success) {
+          const shareUrl = response.data.shareUrl;
+          if (navigator.clipboard && shareUrl) {
+            await navigator.clipboard.writeText(shareUrl);
+          }
+
+          setCollections((prev) =>
+            prev.map((col) =>
+              col._id === collection._id
+                ? { ...col, isPublic: nextPublicState }
+                : col
+            )
+          );
+
+          showToast(
+            nextPublicState
+              ? shareUrl
+                ? "Collection is public. Share link copied."
+                : "Collection sharing enabled."
+              : "Collection is private again."
+          );
+        }
+      } catch (err) {
+        console.error("Share collection error:", err);
+        const errorMessage =
+          err.response?.data?.message || "Failed to share collection.";
+        alert(errorMessage);
+      }
+    },
+    [user?._id, showToast]
+  );
+
   const handleAddLinkToCollections = useCallback(
     async (collectionIds) => {
       if (isSubmitting) {
@@ -448,6 +772,10 @@ const Dashboard_Loginned = ({ refresh }) => {
         });
 
         if (response.data.success) {
+          const selectedCollectionNames = collections
+            .filter((collection) => collectionIds.includes(collection._id))
+            .map((collection) => collection.name);
+
           setLinks((prev) =>
             prev.map((link) =>
               link._id === currentLinkToAdd._id
@@ -481,6 +809,11 @@ const Dashboard_Loginned = ({ refresh }) => {
 
           setIsAddLinkModalOpen(false);
           setCurrentLinkToAdd(null);
+          showToast(
+            selectedCollectionNames.length > 0
+              ? `Added to ${selectedCollectionNames.join(", ")}`
+              : "Collection assignment updated"
+          );
         }
       } catch (err) {
         console.error("Add link to collection error:", err);
@@ -495,7 +828,7 @@ const Dashboard_Loginned = ({ refresh }) => {
         setIsSubmitting(false);
       }
     },
-    [user?._id, currentLinkToAdd?._id, isSubmitting]
+    [user?._id, currentLinkToAdd?._id, isSubmitting, collections, showToast]
   );
 
   const handleClearEmptyCollections = useCallback(async () => {
@@ -627,21 +960,7 @@ const Dashboard_Loginned = ({ refresh }) => {
     //   sampleCollection: collections[0],
     // });
 
-    if (selectedCollection === "uncategorized") {
-      // Filter links that don't belong to any collection
-      filtered = links.filter((link) => {
-        // Check if the link has no collections array or empty collections array
-        if (!link.collections || link.collections.length === 0) {
-          return true;
-        }
-        // Also check if all collections in the link's collections array are invalid/removed
-        const validCollections = link.collections.filter((collectionId) =>
-          collections.some((col) => col._id === collectionId)
-        );
-        return validCollections.length === 0;
-      });
-      // console.log("Uncategorized links found:", filtered.length);
-    } else if (selectedCollection !== "all") {
+    if (selectedCollection !== "all") {
       const collection = collections.find((c) => c._id === selectedCollection);
       if (collection && collection.links) {
         const linkIdsInCollection = new Set(collection.links);
@@ -661,17 +980,33 @@ const Dashboard_Loginned = ({ refresh }) => {
     if (searchQuery) {
       const lowercasedQuery = searchQuery.toLowerCase();
       filtered = filtered.filter(
-        (link) =>
-          link.longUrl.toLowerCase().includes(lowercasedQuery) ||
-          `${process.env.REACT_APP_FRONTEND_URL}/linkly/${link.shortId}`
-            .toLowerCase()
-            .includes(lowercasedQuery)
+        (link) => {
+          const asset = assetsByLinkId.get(String(link._id));
+          const searchableText = [
+            link.longUrl,
+            `${process.env.REACT_APP_FRONTEND_URL}/linkly/${link.shortId}`,
+            link.aiSummary,
+            ...(link.aiTags || []),
+            asset?.title,
+            asset?.sourceApp,
+            asset?.assetType,
+            asset?.employeeBrief?.whatThisIs,
+            asset?.employeeBrief?.whyItMatters,
+            ...(asset?.tags || []),
+            ...(asset?.searchPhrases || []),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+
+          return searchableText.includes(lowercasedQuery);
+        }
       );
       // console.log("After search filter:", filtered.length);
     }
 
     return filtered;
-  }, [links, searchQuery, selectedCollection, collections]);
+  }, [assetsByLinkId, links, searchQuery, selectedCollection, collections]);
 
   // Collection statistics
   const collectionStats = useMemo(() => {
@@ -698,6 +1033,12 @@ const Dashboard_Loginned = ({ refresh }) => {
 
   return (
     <div className="dashboard-container">
+      {toast && (
+        <div className={`dashboard-toast ${toast.type}`} role="status">
+          {toast.message}
+        </div>
+      )}
+
       {/* Collections Sidebar */}
       <CollectionsSidebar
         collections={collections}
@@ -708,7 +1049,12 @@ const Dashboard_Loginned = ({ refresh }) => {
           setSelectedCollection(collectionId);
           // console.log("New selection set to:", collectionId);
         }}
-        onCreateCollection={() => setIsCreateCollectionModalOpen(true)}
+        onCreateCollection={(suggestedName = "") => {
+          setSuggestedCollectionName(
+            typeof suggestedName === "string" ? suggestedName : ""
+          );
+          setIsCreateCollectionModalOpen(true);
+        }}
         onEditCollection={(collection) => {
           setCurrentEditingCollection(collection);
           setIsEditCollectionModalOpen(true);
@@ -717,6 +1063,7 @@ const Dashboard_Loginned = ({ refresh }) => {
           setCurrentDeletingCollection(collection);
           setIsDeleteCollectionModalOpen(true);
         }}
+        onShareCollection={handleShareCollection}
         onClearEmptyCollections={handleClearEmptyCollections}
         totalLinks={links.length}
         collectionStats={collectionStats}
@@ -728,9 +1075,17 @@ const Dashboard_Loginned = ({ refresh }) => {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onCreateLink={() => setIsCreateLinkModalOpen(true)}
+          onOpenCaptureSetup={() => window.open("/capture", "_blank")}
           totalLinks={filteredData.length}
           selectedCollection={selectedCollection}
         />
+
+        <AccessRequestsPanel
+          requests={accessRequests}
+          onDecision={handleAccessDecision}
+        />
+
+        <ConnectorSettingsPanel connectors={connectors} />
 
         <FilterBar
           onFiltersChange={handleFiltersChange}
@@ -755,6 +1110,13 @@ const Dashboard_Loginned = ({ refresh }) => {
       <DetailsModal
         isOpen={isDetailsModalOpen}
         link={currentLinkDetails}
+        asset={
+          currentLinkDetails?._id
+            ? assetsByLinkId.get(String(currentLinkDetails._id))
+            : null
+        }
+        relatedAssets={relatedAssetsForCurrentLink}
+        collections={collections}
         onClose={() => setIsDetailsModalOpen(false)}
       />
 
@@ -778,11 +1140,16 @@ const Dashboard_Loginned = ({ refresh }) => {
         onClose={() => setIsCreateLinkModalOpen(false)}
         onSave={handleCreateLink}
         isSubmitting={isSubmitting}
+        collections={collections}
       />
 
       <CreateCollectionModal
         isOpen={isCreateCollectionModalOpen}
-        onClose={() => setIsCreateCollectionModalOpen(false)}
+        defaultName={suggestedCollectionName}
+        onClose={() => {
+          setSuggestedCollectionName("");
+          setIsCreateCollectionModalOpen(false);
+        }}
         onSave={handleCreateCollection}
         isSubmitting={isSubmitting}
       />

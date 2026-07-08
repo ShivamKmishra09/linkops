@@ -1,8 +1,9 @@
 import React from "react";
-import { LuLogIn } from "react-icons/lu";
+import { LuLogOut, LuPlug, LuSearch } from "react-icons/lu";
+import { BiUserCircle } from "react-icons/bi";
 import axios from "axios";
 
-function Navbar() {
+function Navbar({ user }) {
   const redirect_home = () => {
     try {
       window.location.href = "/";
@@ -11,44 +12,65 @@ function Navbar() {
     }
   };
   const redirect_logout = async () => {
+    const token = localStorage.getItem("jwtToken");
     try {
-      // Get the JWT token from localStorage or wherever you store it
-      const token = localStorage.getItem("jwtToken"); // Assuming you stored it in localStorage
-
-      // Make a POST request to the logout endpoint with the JWT token in the headers
-      await axios.post(
-        `${process.env.REACT_APP_BACKEND_URL}/logout`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          withCredentials: true, // Ensure credentials are sent with the request
-        }
-      );
-
-      // Clear the token from localStorage or wherever you stored it
-      localStorage.removeItem("jwtToken");
-
-      // Redirect to a desired location (e.g., home page)
-      window.location.href = "/";
+      if (token) {
+        await axios.post(
+          `${process.env.REACT_APP_BACKEND_URL}/logout`,
+          {},
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            withCredentials: true,
+          }
+        );
+      }
     } catch (err) {
-      console.error(err);
+      console.error("Logout request failed:", err);
+    } finally {
+      localStorage.removeItem("jwtToken");
+      window.location.href = "/";
     }
   };
+
+  const displayName = user?.name || user?.email || "User";
 
   return (
     <div className="navbar">
       <div
-        className="text-wrapper"
+        className="brand-mark"
         onClick={redirect_home}
         style={{ cursor: "pointer" }}
       >
-        Linkly
+        <span>Linkly</span>
+        <small>LinkOps</small>
       </div>
       <div className="navbar-buttons">
+        <button
+          className="navbar-button subtle"
+          type="button"
+          onClick={() => {
+            window.location.href = "/search";
+          }}
+        >
+          Search <LuSearch />
+        </button>
+        <button
+          className="navbar-button subtle"
+          type="button"
+          onClick={() => {
+            window.location.href = "/connectors";
+          }}
+        >
+          Connectors <LuPlug />
+        </button>
+        <div className="navbar-user-chip" title={user?.email || displayName}>
+          <BiUserCircle />
+          <span>{displayName}</span>
+        </div>
         <button className="navbar-button" id="login" onClick={redirect_logout}>
-          Sign Out <LuLogIn />
+          Logout <LuLogOut />
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import React from "react";
 import { LuLogIn } from "react-icons/lu";
+import { FiArrowRight } from "react-icons/fi";
 function Navbar() {
   const redirect_home = () => {
     try {
@@ -25,11 +26,12 @@ function Navbar() {
   return (
     <div className="navbar">
       <div
-        className="text-wrapper"
+        className="brand-mark"
         onClick={redirect_home}
         style={{ cursor: "pointer" }}
       >
-        Linkly
+        <span>Linkly</span>
+        <small>LinkOps</small>
       </div>
       <div className="navbar-buttons">
         {/* <button className="navbar-button" id="home" onClick={redirect_home}>
@@ -39,11 +41,11 @@ function Navbar() {
           Login <LuLogIn />
         </button>
         <button
-          className="navbar-button"
+          className="navbar-button primary-nav-action"
           id="register"
           onClick={redirect_register}
         >
-          Register Now
+          Register <FiArrowRight />
         </button>
       </div>
     </div>

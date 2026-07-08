@@ -42,8 +42,8 @@ const DeleteCollectionModal = ({ isOpen, collection, onClose, onConfirm }) => {
             {linkCount > 0 && (
               <p>
                 <strong>Note:</strong> This collection contains {linkCount} link
-                {linkCount !== 1 ? "s" : ""}. These links will become
-                uncategorized.
+                {linkCount !== 1 ? "s" : ""}. These links will remain available
+                in All Links.
               </p>
             )}
           </div>
